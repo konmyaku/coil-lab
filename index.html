@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>永久磁石直上で浮遊する円形コイル — 減衰振動シミュレーター</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-2: #162032;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  header {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.92);
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .title-wrap h1 {
+    font-size: 1.08rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .title-wrap p {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .regime-badge {
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .regime-ideal { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.4); }
+  .regime-under { background: rgba(129, 140, 248, 0.16); color: #a5b4fc; border-color: rgba(129, 140, 248, 0.4); }
+  .regime-crit  { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.5); }
+  .regime-over  { background: rgba(251, 191, 36, 0.16); color: #fde68a; border-color: rgba(251, 191, 36, 0.4); }
+
+  main {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 14px;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  @media (min-width: 920px) {
+    main {
+      grid-template-columns: 360px 1fr;
+      align-items: start;
+    }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+  }
+  .card-title {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #e2e8f0;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sim-canvas-wrap {
+    position: relative;
+    width: 100%;
+    height: 360px;
+    background: #0b1220;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  @media (min-width: 520px) {
+    .telemetry-grid { grid-template-columns: repeat(4, 1fr); }
+  }
+  @media (min-width: 920px) {
+    .telemetry-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  .stat {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+  .stat-label { font-size: 0.7rem; color: var(--muted); }
+  .stat-val {
+    font-size: 0.92rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    margin-top: 1px;
+  }
+
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  button {
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.08s;
+  }
+  button:hover { background: #263449; border-color: #475569; }
+  button:active { transform: scale(0.98); }
+  button.primary {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #fff;
+  }
+  button.primary:hover { background: #0369a1; }
+  button.preset-btn {
+    font-size: 0.75rem;
+    padding: 6px 10px;
+    flex: 1 1 auto;
+    text-align: center;
+  }
+  button.preset-btn.active {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: var(--accent);
+    color: #e0f2fe;
+  }
+
+  .right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    font-size: 0.8rem;
+    padding: 6px 12px;
+    border-radius: 999px;
+  }
+  .tab-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #0f172a;
+    font-weight: 700;
+  }
+  .chart-box {
+    position: relative;
+    width: 100%;
+    height: 290px;
+    background: #0b1220;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-top: 8px;
+    align-items: center;
+  }
+  .leg-item { display: inline-flex; align-items: center; gap: 6px; }
+  .leg-swatch {
+    width: 16px;
+    height: 3px;
+    border-radius: 2px;
+    display: inline-block;
+  }
+  .leg-swatch.dashed {
+    background: repeating-linear-gradient(90deg, #94a3b8 0 5px, transparent 5px 8px);
+    height: 2px;
+  }
+  .leg-swatch.dotted {
+    background: repeating-linear-gradient(90deg, #fbbf24 0 2px, transparent 2px 5px);
+    height: 2px;
+  }
+
+  .controls-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  @media (min-width: 640px) {
+    .controls-grid { grid-template-columns: 1fr 1fr; }
+  }
+  .slider-item {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+  }
+  .slider-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 0.8rem;
+    margin-bottom: 6px;
+  }
+  .slider-head span.val {
+    font-weight: 700;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .slider-sub {
+    font-size: 0.71rem;
+    color: var(--muted);
+    margin-top: 4px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .toggle-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 10px;
+    font-size: 0.79rem;
+    color: #cbd5e1;
+  }
+  .toggle-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .eq-bar {
+    margin-top: 10px;
+    padding: 9px 12px;
+    background: var(--panel-2);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    font-size: 0.76rem;
+    color: #cbd5e1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: space-between;
+  }
+  .eq-bar code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #e2e8f0;
+  }
+  .energy-bars {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .e-pill {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 0.72rem;
+  }
+  .e-pill strong {
+    display: block;
+    font-size: 0.85rem;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-wrap">
+    <h1>永久磁石直上で浮遊する円形コイル — 減衰振動ラボ</h1>
+    <p>連立微分方程式 ma = -mg - kI, L(dI/dt) = kv - RI の厳密数値シミュレーション（RK4）</p>
+  </div>
+  <div id="regimeBadge" class="regime-badge regime-under">不足減衰（振動あり）</div>
+</header>
+
+<main>
+  <!-- 左カラム：リアルタイム実験装置ビュー -->
+  <section class="card">
+    <div class="card-title">
+      <span>実験装置ビュー（リアルタイム）</span>
+      <span id="timeReadout" style="font-size:0.78rem; color:var(--accent); font-variant-numeric:tabular-nums;">t = 0.00 T</span>
+    </div>
+    <div class="sim-canvas-wrap">
+      <canvas id="simCanvas"></canvas>
+    </div>
+
+    <div class="btn-row">
+      <button id="playPauseBtn" class="primary" style="flex:1;">一時停止</button>
+      <button id="resetBtn">リセット (t=0)</button>
+      <button id="stepBtn">1コマ送り</button>
+    </div>
+
+    <div class="telemetry-grid">
+      <div class="stat">
+        <div class="stat-label">減衰比 ζ = R / R_c</div>
+        <div class="stat-val" id="valZeta" style="color:var(--accent);">0.13</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">無次元抵抗 x = R/(Lω₀)</div>
+        <div class="stat-val" id="valX" style="color:var(--accent-2);">0.26</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">速度 v / (ω₀A₀)</div>
+        <div class="stat-val" id="valV">0.00</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">電流 I / I_∞</div>
+        <div class="stat-val" id="valI">0.00</div>
+      </div>
+    </div>
+
+    <div class="toggle-row">
+      <label><input type="checkbox" id="chkForces" checked> 力ベクトル（重力・電磁力）</label>
+      <label><input type="checkbox" id="chkRefCurve" checked> R=0 比較破線</label>
+      <label><input type="checkbox" id="chkFollow" checked> コイル自動追尾</label>
+    </div>
+  </section>
+
+  <!-- 右カラム：同期グラフ＋パラメータ操作 -->
+  <div class="right-col">
+    <!-- グラフパネル -->
+    <section class="card">
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="vel">速度 v(t)（図2—4対応）</button>
+        <button class="tab-btn" data-tab="zi">位置 z(t) ＆ 電流 I(t)</button>
+        <button class="tab-btn" data-tab="vcurve">収束時間 V字グラフ ω₀τ(x)</button>
+      </div>
+
+      <div class="chart-box">
+        <canvas id="chartCanvas"></canvas>
+      </div>
+      <div id="chartLegend" class="chart-legend"></div>
+
+      <div class="energy-bars">
+        <div class="e-pill">運動 K<strong id="eKin" style="color:#38bdf8;">0.00</strong></div>
+        <div class="e-pill">磁気 U_m<strong id="eMag" style="color:#a78bfa;">0.00</strong></div>
+        <div class="e-pill">重力変化 ΔU_g<strong id="eGrav" style="color:#34d399;">0.00</strong></div>
+        <div class="e-pill">累積ジュール熱 Q<strong id="eHeat" style="color:#fb7185;">0.00</strong></div>
+      </div>
+    </section>
+
+    <!-- プリセット＆パラメータ操作パネル -->
+    <section class="card">
+      <div class="card-title">
+        <span>設問プリセット（ワンタップ切替）</span>
+      </div>
+      <div class="btn-row" style="margin-top:0; margin-bottom:12px;">
+        <button class="preset-btn" data-zeta="0">Ⅲ(3) 超伝導 R=0</button>
+        <button class="preset-btn active" data-zeta="0.13">Ⅳ(6) 条件1：小抵抗 (a)</button>
+        <button class="preset-btn" data-zeta="0.7071">Ⅳ(5) 近似最適 R=√2 Lω₀</button>
+        <button class="preset-btn" data-zeta="1.0">臨界減衰 R_c=2Lω₀</button>
+        <button class="preset-btn" data-zeta="2.2">Ⅳ(6) 条件2：大抵抗 (f)</button>
+      </div>
+
+      <div class="controls-grid">
+        <div class="slider-item">
+          <div class="slider-head">
+            <span>減衰比 ζ = R / R_c（抵抗 R）</span>
+            <span class="val" id="lblZeta">ζ = 0.13 (x = 0.26)</span>
+          </div>
+          <input type="range" id="slZeta" min="0" max="3.2" step="0.01" value="0.13">
+          <div class="slider-sub"><span>0 (超伝導)</span><span>0.71 (√2)</span><span>1.0 (臨界)</span><span>3.2 (過減衰)</span></div>
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-head">
+            <span>再生速度</span>
+            <span class="val" id="lblSpeed">1.0×</span>
+          </div>
+          <input type="range" id="slSpeed" min="0.2" max="2.5" step="0.1" value="1.0">
+          <div class="slider-sub"><span>0.2× (スロー)</span><span>1.0×</span><span>2.5× (高速)</span></div>
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-head">
+            <span>自己インダクタンス L（相対値）</span>
+            <span class="val" id="lblL">1.00</span>
+          </div>
+          <input type="range" id="slL" min="0.4" max="2.5" step="0.05" value="1.0">
+          <div class="slider-sub"><span>0.4 (高ω₀)</span><span>1.0</span><span>2.5 (低ω₀)</span></div>
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-head">
+            <span>磁場勾配定数 k = πr₀²α（相対値）</span>
+            <span class="val" id="lblK">1.00</span>
+          </div>
+          <input type="range" id="slK" min="0.5" max="2.0" step="0.05" value="1.0">
+          <div class="slider-sub"><span>0.5</span><span>1.0</span><span>2.0</span></div>
+        </div>
+      </div>
+
+      <div class="eq-bar">
+        <span>厳密解の特性：<code>v_∞ / (ω₀A₀) = 2ζ = x</code></span>
+        <span>臨界減衰：<code>R_c = 2Lω₀</code> (<code>ζ = 1</code>, <code>ω₀τ_min = 1</code>)</span>
+        <span id="energyCheck" style="color:var(--green);">エネルギー保存誤差: 0.000%</span>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  // === 物理モデル（無次元化基準 + ユーザー調整 m=1, g=1 を基準に L, k, ζ で厳密計算）===
+  const g = 9.8;
+  const m = 1.0;
+
+  const state = {
+    L: 1.0,
+    k: 1.0,
+    zeta: 0.13, // R / R_c, where R_c = 2 L omega0
+    speed: 1.0,
+    playing: true,
+    showForces: true,
+    showRefCurve: true,
+    autoFollow: true,
+    activeTab: 'vel',
+    // 動的状態
+    t: 0,
+    z: 0,      // z_2 を基準 0 として扱う（相対位置 z - z_2）
+    v: 0,
+    I: 0,
+    Q: 0,      // 累積ジュール熱
+    camCenter: -1.0,
+    history: [] // { t, z, v, I, Q }
+  };
+
+  function derived() {
+    const { L, k, zeta } = state;
+    const omega0 = k / Math.sqrt(m * L);
+    const T = (2 * Math.PI) / omega0;
+    const Rc = 2 * L * omega0;
+    const R = zeta * Rc;
+    const x = 2 * zeta; // R / (L omega0)
+    const A0 = (m * g * L) / (k * k); // z_2 - z_1
+    const vScale = omega0 * A0; // R=0 の最大速さ
+    const Iinf = (m * g) / k;
+    const vinf = (m * g * R) / (k * k); // = 2 * zeta * omega0 * A0
+    const Escale = 0.5 * m * vScale * vScale; // = 1/2 m omega0^2 A0^2 = 1/2 L I_inf^2
+    return { omega0, T, Rc, R, x, A0, vScale, Iinf, vinf, Escale };
+  }
+
+  function resetSim() {
+    const d = derived();
+    state.t = 0;
+    state.z = 0; // z = z_2（相対 0）
+    state.v = 0;
+    state.I = 0;
+    state.Q = 0;
+    state.camCenter = -d.A0;
+    state.history = [{ t: 0, z: 0, v: 0, I: 0, Q: 0 }];
+    updateReadouts();
+  }
+
+  // RK4 1ステップ（厳密積分）
+  function rk4Step(dt) {
+    const { L, k } = state;
+    const { R } = derived();
+
+    function derivs(z, v, I) {
+      const dz = v;
+      const dv = -g - (k / m) * I;
+      const dI = (k * v - R * I) / L;
+      const dQ = R * I * I;
+      return [dz, dv, dI, dQ];
+    }
+
+    const k1 = derivs(state.z, state.v, state.I);
+    const k2 = derivs(state.z + 0.5 * dt * k1[0], state.v + 0.5 * dt * k1[1], state.I + 0.5 * dt * k1[2]);
+    const k3 = derivs(state.z + 0.5 * dt * k2[0], state.v + 0.5 * dt * k2[1], state.I + 0.5 * dt * k2[2]);
+    const k4 = derivs(state.z + dt * k3[0], state.v + dt * k3[1], state.I + dt * k3[2]);
+
+    state.z += (dt / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+    state.v += (dt / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+    state.I += (dt / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
+    state.Q += (dt / 6) * (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]);
+    state.t += dt;
+  }
+
+  function advancePhysics(dtTotal) {
+    const d = derived();
+    const maxT = 3.5 * d.T;
+    if (state.t >= maxT) return;
+    const clamped = Math.min(dtTotal, maxT - state.t);
+    const subSteps = Math.max(4, Math.ceil(clamped / (d.T / 600)));
+    const h = clamped / subSteps;
+    for (let i = 0; i < subSteps; i++) {
+      rk4Step(h);
+    }
+    state.history.push({ t: state.t, z: state.z, v: state.v, I: state.I, Q: state.Q });
+    if (state.history.length > 2400) {
+      state.history.shift();
+    }
+  }
+
+  // === Canvas セットアップ ===
+  const simCanvas = document.getElementById('simCanvas');
+  const chartCanvas = document.getElementById('chartCanvas');
+  const simCtx = simCanvas.getContext('2d');
+  const chartCtx = chartCanvas.getContext('2d');
+
+  function resizeCanvases() {
+    for (const c of [simCanvas, chartCanvas]) {
+      const rect = c.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      c.width = Math.max(1, Math.floor(rect.width * dpr));
+      c.height = Math.max(1, Math.floor(rect.height * dpr));
+    }
+  }
+  window.addEventListener('resize', () => {
+    resizeCanvases();
+    drawAll();
+  });
+
+  // === 実験装置ビュー描画 ===
+  function drawSim() {
+    const ctx = simCtx;
+    const W = simCanvas.width;
+    const H = simCanvas.height;
+    const dpr = W / Math.max(1, simCanvas.clientWidth);
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    const w = W / dpr;
+    const h = H / dpr;
+
+    ctx.clearRect(0, 0, w, h);
+
+    const d = derived();
+    // 視界の縦スケール：約 4.2 A0 分を表示
+    const viewSpan = 4.2 * d.A0;
+    const targetCenter = state.autoFollow ? Math.min(-d.A0, state.z - 0.3 * d.A0) : -1.1 * d.A0;
+    state.camCenter += (targetCenter - state.camCenter) * 0.12;
+
+    const zTop = state.camCenter + 0.52 * viewSpan;
+    const zBot = state.camCenter - 0.48 * viewSpan;
+    const toY = (zVal) => ((zTop - zVal) / (zTop - zBot)) * (h - 68) + 22;
+    const cx = w * 0.5;
+
+    // 背景グリッド（薄い目盛り）
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+    ctx.lineWidth = 1;
+    const stepZ = d.A0;
+    const startIdx = Math.floor(zBot / stepZ);
+    const endIdx = Math.ceil(zTop / stepZ);
+    for (let i = startIdx; i <= endIdx; i++) {
+      const y = toY(i * stepZ);
+      ctx.beginPath();
+      ctx.moveTo(16, y);
+      ctx.lineTo(w - 16, y);
+      ctx.stroke();
+    }
+
+    // 発散する磁束線（磁石 N極から上方へ広がるイメージ）
+    const magTopY = h - 48;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.lineWidth = 1.2;
+    for (const s of [-1, 1]) {
+      for (const offset of [16, 36, 56]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + s * offset * 0.7, magTopY);
+        ctx.bezierCurveTo(
+          cx + s * offset * 1.0, magTopY - 95,
+          cx + s * offset * 1.65, magTopY - 210,
+          cx + s * offset * 2.45, 16
+        );
+        ctx.stroke();
+      }
+    }
+
+    // 中心軸 z
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(cx, magTopY);
+    ctx.lineTo(cx, 16);
+    ctx.stroke();
+    // 矢印先端
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.7)';
+    ctx.beginPath();
+    ctx.moveTo(cx, 10);
+    ctx.lineTo(cx - 4, 19);
+    ctx.lineTo(cx + 4, 19);
+    ctx.closePath();
+    ctx.fill();
+    ctx.font = 'bold 12px Inter, sans-serif';
+    ctx.fillText('z', cx + 8, 19);
+
+    // 基準高さ z_2 (リリース点) と z_1 (R=0 つり合い点)
+    const drawRefLine = (zVal, label, color) => {
+      const y = toY(zVal);
+      if (y < 18 || y > magTopY - 8) return;
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(22, y);
+      ctx.lineTo(w - 22, y);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = color;
+      ctx.font = '11px Inter, sans-serif';
+      ctx.fillText(label, 24, y - 4);
+    };
+    drawRefLine(0, 'z₂ (放す高さ)', 'rgba(148, 163, 184, 0.75)');
+    drawRefLine(-d.A0, 'z₁ (R=0 つり合い)', 'rgba(56, 189, 248, 0.75)');
+
+    // 永久磁石（下部固定・N極）
+    const magW = 112;
+    const grad = ctx.createLinearGradient(cx - magW / 2, magTopY, cx + magW / 2, magTopY);
+    grad.addColorStop(0, '#334155');
+    grad.addColorStop(0.5, '#64748b');
+    grad.addColorStop(1, '#1e293b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - magW / 2, magTopY, magW, 48);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(cx - magW / 2, magTopY, magW, 48);
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.ellipse(cx, magTopY, magW / 2, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 12px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('永久磁石（N極）', cx, magTopY + 30);
+    ctx.textAlign = 'left';
+
+    // 円形コイル本体
+    const coilY = Math.max(26, Math.min(magTopY - 18, toY(state.z)));
+    const coilRx = 62;
+    const coilRy = 14;
+    const iRatio = state.I / d.Iinf; // 負のとき反発（上向き電磁力）
+    const absI = Math.min(2.2, Math.abs(iRatio));
+
+    // 電流に応じたリング発光
+    if (absI > 0.03) {
+      ctx.save();
+      ctx.strokeStyle = iRatio < 0 ? `rgba(56, 189, 248, ${0.22 + 0.25 * absI})` : `rgba(251, 113, 133, ${0.22 + 0.25 * absI})`;
+      ctx.lineWidth = 8 + absI * 3;
+      ctx.beginPath();
+      ctx.ellipse(cx, coilY, coilRx, coilRy, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // コイル導線
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.ellipse(cx, coilY, coilRx, coilRy, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 電流の向きを示す回転ドット（I > 0: 反時計回り / I < 0: 時計回り）
+    if (absI > 0.02) {
+      const dir = iRatio >= 0 ? 1 : -1;
+      const phase = state.t * 5.0 * dir * (0.6 + 0.5 * absI);
+      ctx.fillStyle = iRatio < 0 ? '#38bdf8' : '#fb7185';
+      for (let j = 0; j < 6; j++) {
+        const ang = phase + (j * Math.PI) / 3;
+        const px = cx + coilRx * Math.cos(ang);
+        const py = coilY + coilRy * Math.sin(ang);
+        ctx.beginPath();
+        ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 力ベクトル（重力 mg と 電磁力 F_em = -kI）
+    if (state.showForces) {
+      const fScale = 36; // mg = 36px
+      const drawArrow = (x, y1, y2, color, label, side) => {
+        if (Math.abs(y2 - y1) < 3) return;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(x, y1);
+        ctx.lineTo(x, y2);
+        ctx.stroke();
+        const s = y2 > y1 ? 1 : -1;
+        ctx.beginPath();
+        ctx.moveTo(x, y2 + s * 2);
+        ctx.lineTo(x - 4.5, y2 - s * 6);
+        ctx.lineTo(x + 4.5, y2 - s * 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.font = 'bold 11px Inter, sans-serif';
+        ctx.textAlign = side === 'left' ? 'right' : 'left';
+        ctx.fillText(label, side === 'left' ? x - 7 : x + 7, (y1 + y2) * 0.5 + 4);
+        ctx.restore();
+      };
+      // 下向き重力 mg
+      drawArrow(cx - 14, coilY, coilY + fScale, '#fb7185', 'mg', 'left');
+      // 電磁力 -kI（I < 0 のとき上向き）
+      const femRatio = -iRatio; // +1 で mg とつり合い
+      const femLen = Math.max(-78, Math.min(78, femRatio * fScale));
+      drawArrow(cx + 14, coilY, coilY - femLen, '#38bdf8', '-kI', 'right');
+    }
+
+    // 電流方向ラベル（磁石と重ならないよう上部左ピルに配置）
+    const curText = Math.abs(iRatio) < 0.02
+      ? '電流 I ≈ 0'
+      : (iRatio < 0 ? 'I < 0（時計回り・上向き反発）' : 'I > 0（反時計回り・下向き引力）');
+    ctx.font = '11px Inter, sans-serif';
+    const tw = ctx.measureText(curText).width;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fillRect(8, 8, tw + 14, 22);
+    ctx.strokeStyle = 'rgba(51, 65, 85, 0.85)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(8, 8, tw + 14, 22);
+    ctx.fillStyle = Math.abs(iRatio) < 0.02 ? '#cbd5e1' : (iRatio < 0 ? '#7dd3fc' : '#fda4af');
+    ctx.fillText(curText, 15, 23);
+
+    ctx.restore();
+  }
+
+  // === 右側グラフ描画 ===
+  function drawChart() {
+    const ctx = chartCtx;
+    const W = chartCanvas.width;
+    const H = chartCanvas.height;
+    const dpr = W / Math.max(1, chartCanvas.clientWidth);
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    const w = W / dpr;
+    const h = H / dpr;
+    ctx.clearRect(0, 0, w, h);
+
+    const d = derived();
+    const padL = 52, padR = 20, padT = 22, padB = 34;
+    const pw = w - padL - padR;
+    const ph = h - padT - padB;
+
+    if (state.activeTab === 'vel') {
+      drawVelocityChart(ctx, w, h, padL, padT, pw, ph, d);
+    } else if (state.activeTab === 'zi') {
+      drawZIChart(ctx, w, h, padL, padT, pw, ph, d);
+    } else {
+      drawVShapeChart(ctx, w, h, padL, padT, pw, ph, d);
+    }
+    ctx.restore();
+  }
+
+  function drawVelocityChart(ctx, w, h, padL, padT, pw, ph, d) {
+    const tMax = 3.5 * d.T;
+    const vNormInf = d.vinf / d.vScale; // = 2 * zeta
+    const yMin = -Math.max(1.45, vNormInf * 1.18);
+    const yMax = 1.25;
+
+    const toX = (t) => padL + (t / tMax) * pw;
+    const toY = (vn) => padT + ((yMax - vn) / (yMax - yMin)) * ph;
+
+    // 補助線 ±1 (ω₀A₀)
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1;
+    for (const ref of [1, 0, -1]) {
+      const y = toY(ref);
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(padL + pw, y);
+      ctx.stroke();
+    }
+    // 軸
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(padL, padT);
+    ctx.lineTo(padL, padT + ph);
+    ctx.moveTo(padL, toY(0));
+    ctx.lineTo(padL + pw, toY(0));
+    ctx.stroke();
+
+    // 軸ラベル
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px Inter, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('+ω₀A₀', padL - 6, toY(1) + 4);
+    ctx.fillText('0', padL - 6, toY(0) + 4);
+    ctx.fillText('-ω₀A₀', padL - 6, toY(-1) + 4);
+    ctx.textAlign = 'center';
+    for (let k = 1; k <= 3; k++) {
+      const x = toX(k * d.T);
+      ctx.fillText(`${k}T`, x, padT + ph + 16);
+    }
+    ctx.textAlign = 'left';
+    ctx.fillText('t', padL + pw + 4, toY(0) + 4);
+    ctx.fillText('v', padL - 4, padT - 7);
+
+    // 終端速度 -v_∞ の点線
+    if (state.zeta > 0.001) {
+      const yInf = toY(-vNormInf);
+      ctx.save();
+      ctx.setLineDash([3, 4]);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(padL, yInf);
+      ctx.lineTo(padL + pw, yInf);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 11px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('-v∞', padL - 6, yInf + 4);
+      ctx.textAlign = 'left';
+    }
+
+    // R = 0 比較破線：v(t)/(ω₀A₀) = -sin(ω₀t)
+    if (state.showRefCurve) {
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = 0; i <= 240; i++) {
+        const ti = (i / 240) * tMax;
+        const vn = -Math.sin(d.omega0 * ti);
+        const x = toX(ti), y = toY(vn);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 実線 v(t)
+    if (state.history.length > 1) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      state.history.forEach((pt, idx) => {
+        const x = toX(pt.t);
+        const y = toY(pt.v / d.vScale);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      const last = state.history[state.history.length - 1];
+      ctx.fillStyle = '#7dd3fc';
+      ctx.beginPath();
+      ctx.arc(toX(last.t), toY(last.v / d.vScale), 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawZIChart(ctx, w, h, padL, padT, pw, ph, d) {
+    const tMax = 3.5 * d.T;
+    const halfH = (ph - 18) / 2;
+    const toX = (t) => padL + (t / tMax) * pw;
+
+    // 上段：位置 (z - z_2)/A0
+    let zMin = -2.4;
+    for (const pt of state.history) {
+      const zn = pt.z / d.A0;
+      if (zn < zMin) zMin = zn * 1.08;
+    }
+    const zMax = 0.25;
+    const toYz = (zn) => padT + ((zMax - zn) / (zMax - zMin)) * halfH;
+
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(padL, padT);
+    ctx.lineTo(padL, padT + halfH);
+    ctx.lineTo(padL + pw, padT + halfH);
+    ctx.stroke();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px Inter, sans-serif';
+    ctx.fillText('(z - z₂)/A₀', padL + 6, padT + 12);
+
+    if (state.history.length > 1) {
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      state.history.forEach((pt, idx) => {
+        const x = toX(pt.t), y = toYz(pt.z / d.A0);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    // 下段：電流 I / I_∞
+    const top2 = padT + halfH + 18;
+    const iMin = -2.25, iMax = 0.3;
+    const toYi = (inorm) => top2 + ((iMax - inorm) / (iMax - iMin)) * halfH;
+
+    ctx.strokeStyle = '#64748b';
+    ctx.beginPath();
+    ctx.moveTo(padL, top2);
+    ctx.lineTo(padL, top2 + halfH);
+    ctx.lineTo(padL + pw, top2 + halfH);
+    ctx.stroke();
+
+    // -I_∞ 点線
+    ctx.save();
+    ctx.setLineDash([3, 4]);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.moveTo(padL, toYi(-1));
+    ctx.lineTo(padL + pw, toYi(-1));
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'right';
+    ctx.fillText('0', padL - 6, toYi(0) + 4);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText('-I∞', padL - 6, toYi(-1) + 4);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('-2I∞', padL - 6, toYi(-2) + 4);
+    ctx.textAlign = 'left';
+    ctx.fillText('電流 I / I∞', padL + 6, top2 + 12);
+
+    if (state.history.length > 1) {
+      ctx.strokeStyle = '#a78bfa';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      state.history.forEach((pt, idx) => {
+        const x = toX(pt.t), y = toYi(pt.I / d.Iinf);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+  }
+
+  function drawVShapeChart(ctx, w, h, padL, padT, pw, ph, d) {
+    const xMax = 6.4, yMax = 5.0;
+    const toX = (xv) => padL + (xv / xMax) * pw;
+    const toY = (yv) => padT + ((yMax - yv) / yMax) * ph;
+
+    // 軸
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(padL, padT);
+    ctx.lineTo(padL, padT + ph);
+    ctx.lineTo(padL + pw, padT + ph);
+    ctx.stroke();
+
+    // x = 2 臨界減衰境界線
+    ctx.save();
+    ctx.setLineDash([5, 3, 1.5, 3]);
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(toX(2), padT + 14);
+    ctx.lineTo(toX(2), padT + ph);
+    ctx.stroke();
+    ctx.restore();
+
+    // 漸近線 2/x と x
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    for (let i = 0; i <= 140; i++) {
+      const xv = 0.42 + (i / 140) * (xMax - 0.42);
+      const yv = 2 / xv;
+      if (yv > yMax) continue;
+      if (i === 0) ctx.moveTo(toX(xv), toY(yv)); else ctx.lineTo(toX(xv), toY(yv));
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(toX(0), toY(0));
+    ctx.lineTo(toX(yMax), toY(yMax));
+    ctx.stroke();
+    ctx.restore();
+
+    // 厳密な収束時間 ω₀τ(x)
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i <= 260; i++) {
+      const xv = 0.42 + (i / 260) * (xMax - 0.42);
+      const yv = xv <= 2 ? 2 / xv : (xv / 2 + Math.sqrt((xv / 2) ** 2 - 1));
+      if (yv > yMax) continue;
+      if (!started) { ctx.moveTo(toX(xv), toY(yv)); started = true; }
+      else ctx.lineTo(toX(xv), toY(yv));
+    }
+    ctx.stroke();
+
+    // x = √2 と x = 2 の目印
+    const drawDot = (xv, yv, color, label) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(toX(xv), toY(yv), 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, toX(xv), padT + ph + 16);
+    };
+    drawDot(Math.SQRT2, Math.SQRT2, '#fbbf24', '√2');
+    drawDot(2, 1, '#34d399', '2 (臨界)');
+
+    // 現在の x をハイライト
+    const curX = d.x;
+    if (curX >= 0.42 && curX <= xMax) {
+      const curY = curX <= 2 ? 2 / curX : (curX / 2 + Math.sqrt((curX / 2) ** 2 - 1));
+      if (curY <= yMax) {
+        ctx.fillStyle = '#fb7185';
+        ctx.beginPath();
+        ctx.arc(toX(curX), toY(curY), 6.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+    }
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'left';
+    ctx.fillText('不足減衰 (振動あり)', toX(0.35), padT + 14);
+    ctx.fillText('過減衰 (振動なし)', toX(2.35), padT + 14);
+    ctx.fillText('ω₀τ', padL - 28, padT + 8);
+    ctx.textAlign = 'right';
+    ctx.fillText('x = R / (Lω₀) = 2ζ', padL + pw, padT + ph + 28);
+    ctx.textAlign = 'left';
+  }
+
+  function updateLegend() {
+    const el = document.getElementById('chartLegend');
+    if (state.activeTab === 'vel') {
+      el.innerHTML = `
+        <span class="leg-item"><span class="leg-swatch" style="background:#38bdf8;"></span>実測 v(t)</span>
+        <span class="leg-item"><span class="leg-swatch dashed"></span>R=0 比較破線</span>
+        <span class="leg-item"><span class="leg-swatch dotted"></span>終端速度 -v∞</span>`;
+    } else if (state.activeTab === 'zi') {
+      el.innerHTML = `
+        <span class="leg-item"><span class="leg-swatch" style="background:#34d399;"></span>位置 (z - z₂)/A₀</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#a78bfa;"></span>電流 I / I∞</span>
+        <span class="leg-item"><span class="leg-swatch dotted"></span>定常電流 -I∞</span>`;
+    } else {
+      el.innerHTML = `
+        <span class="leg-item"><span class="leg-swatch" style="background:#38bdf8;"></span>厳密な収束時間 ω₀τ(x)</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#fb7185;"></span>現在の設定値 x = 2ζ</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#34d399;"></span>臨界減衰 x = 2</span>`;
+    }
+  }
+
+  function updateReadouts() {
+    const d = derived();
+    document.getElementById('timeReadout').textContent = `t = ${(state.t / d.T).toFixed(2)} T`;
+    document.getElementById('valZeta').textContent = state.zeta.toFixed(2);
+    document.getElementById('valX').textContent = d.x.toFixed(2);
+    document.getElementById('valV').textContent = (state.v / d.vScale).toFixed(2);
+    document.getElementById('valI').textContent = (state.I / d.Iinf).toFixed(2);
+
+    // レジームバッジ
+    const badge = document.getElementById('regimeBadge');
+    badge.className = 'regime-badge';
+    if (state.zeta < 0.005) {
+      badge.classList.add('regime-ideal');
+      badge.textContent = '超伝導・単振動（R = 0）';
+    } else if (Math.abs(state.zeta - 1.0) <= 0.03) {
+      badge.classList.add('regime-crit');
+      badge.textContent = '臨界減衰（R ≈ R_c・最短収束）';
+    } else if (state.zeta < 1.0) {
+      badge.classList.add('regime-under');
+      badge.textContent = '不足減衰（振動あり・ζ < 1）';
+    } else {
+      badge.classList.add('regime-over');
+      badge.textContent = '過減衰（振動なし・ζ > 1）';
+    }
+
+    // エネルギー（Escale で規格化）
+    const K = (0.5 * m * state.v * state.v) / d.Escale;
+    const Um = (0.5 * state.L * state.I * state.I) / d.Escale;
+    const Ug = (m * g * state.z) / d.Escale; // z_2 基準なので負
+    const Q = state.Q / d.Escale;
+    document.getElementById('eKin').textContent = K.toFixed(2);
+    document.getElementById('eMag').textContent = Um.toFixed(2);
+    document.getElementById('eGrav').textContent = Ug.toFixed(2);
+    document.getElementById('eHeat').textContent = Q.toFixed(2);
+
+    const err = Math.abs(K + Um + Ug + Q);
+    document.getElementById('energyCheck').textContent = `エネルギー保存誤差: ${(err * 100).toFixed(3)}%`;
+  }
+
+  function drawAll() {
+    drawSim();
+    drawChart();
+    updateReadouts();
+  }
+
+  // === イベント登録 ===
+  const slZeta = document.getElementById('slZeta');
+  const slSpeed = document.getElementById('slSpeed');
+  const slL = document.getElementById('slL');
+  const slK = document.getElementById('slK');
+
+  function syncLabels() {
+    document.getElementById('lblZeta').textContent = `ζ = ${state.zeta.toFixed(2)} (x = ${(2 * state.zeta).toFixed(2)})`;
+    document.getElementById('lblSpeed').textContent = `${state.speed.toFixed(1)}×`;
+    document.getElementById('lblL').textContent = state.L.toFixed(2);
+    document.getElementById('lblK').textContent = state.k.toFixed(2);
+  }
+
+  slZeta.addEventListener('input', () => {
+    state.zeta = parseFloat(slZeta.value);
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    syncLabels();
+    resetSim();
+    drawAll();
+  });
+  slSpeed.addEventListener('input', () => {
+    state.speed = parseFloat(slSpeed.value);
+    syncLabels();
+  });
+  slL.addEventListener('input', () => {
+    state.L = parseFloat(slL.value);
+    syncLabels();
+    resetSim();
+    drawAll();
+  });
+  slK.addEventListener('input', () => {
+    state.k = parseFloat(slK.value);
+    syncLabels();
+    resetSim();
+    drawAll();
+  });
+
+  document.querySelectorAll('.preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const z = parseFloat(btn.dataset.zeta);
+      state.zeta = z;
+      slZeta.value = String(z);
+      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      syncLabels();
+      resetSim();
+      state.playing = true;
+      document.getElementById('playPauseBtn').textContent = '一時停止';
+      drawAll();
+    });
+  });
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.activeTab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      updateLegend();
+      drawChart();
+    });
+  });
+
+  document.getElementById('playPauseBtn').addEventListener('click', () => {
+    state.playing = !state.playing;
+    document.getElementById('playPauseBtn').textContent = state.playing ? '一時停止' : '再生';
+  });
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    resetSim();
+    drawAll();
+  });
+  document.getElementById('stepBtn').addEventListener('click', () => {
+    state.playing = false;
+    document.getElementById('playPauseBtn').textContent = '再生';
+    advancePhysics(derived().T / 40);
+    drawAll();
+  });
+  document.getElementById('chkForces').addEventListener('change', (e) => {
+    state.showForces = e.target.checked;
+    drawSim();
+  });
+  document.getElementById('chkRefCurve').addEventListener('change', (e) => {
+    state.showRefCurve = e.target.checked;
+    drawChart();
+  });
+  document.getElementById('chkFollow').addEventListener('change', (e) => {
+    state.autoFollow = e.target.checked;
+    drawSim();
+  });
+
+  // === メインアニメーションループ ===
+  let lastTs = null;
+  let rafId = null;
+  function tick(ts) {
+    if (lastTs === null) lastTs = ts;
+    const dtReal = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    if (state.playing) {
+      const d = derived();
+      // 1周期 T を約 2.8 秒で再生する自然なペース
+      advancePhysics(dtReal * (d.T / 2.8) * state.speed);
+    }
+    drawAll();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  window.addEventListener('load', () => {
+    resizeCanvases();
+    syncLabels();
+    updateLegend();
+    resetSim();
+    drawAll();
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(tick);
+  });
+})();
+</script>
+</body>
+</html>
